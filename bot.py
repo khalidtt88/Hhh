@@ -32,7 +32,7 @@ prompt = (
     "Reply briefly: trend, BUY or SELL or WAIT, and why."
 )
 
-url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
+url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
 body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode()
 req = urllib.request.Request(
     url,
