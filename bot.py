@@ -40,11 +40,27 @@ req = urllib.request.Request(
 with urllib.request.urlopen(req, timeout=30) as r:
     models_data = json.loads(r.read().decode())
 
+bad = ["tts", "image", "audio", "embedding", "live", "veo", "imagen"]
 models = []
 for m in models_data.get("models", []):
-    if "generateContent" in m.get("supportedGenerationMethods", []):
-        models.append(m["name"])
-models.sort(key=lambda name: 0 if "flash" in name else 1)
+    name = m["name"]
+    if "generateContent" not in m.get("supportedGenerationMethods", []):
+        continue
+    if any(b in name for b in bad):
+        continue
+    models.append(name)
+
+def rank(name):
+    if name.endswith("gemini-2.5-flash"):
+        return 0
+    if "flash" in name and "preview" not in name:
+        return 1
+    if "flash" in name:
+        return 2
+    return 3
+
+models.sort(key=rank)
+print("Models to try:", models[:5])
 
 answer = None
 for model in models:
@@ -56,17 +72,16 @@ for model in models:
         headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
     )
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with urllib.request.urlopen(req, timeout=30) as r:
             data = json.loads(r.read().decode())
         print("Model used:", model)
         answer = data["candidates"][0]["content"]["parts"][0]["text"]
         break
-    except urllib.error.HTTPError as e:
-        print(model, "failed:", e.code)
+    except Exception as e:
+        print(model, "failed:", e)
 
 print(answer)
 
-# Send to Telegram
 token = os.environ["TELEGRAM_TOKEN"]
 req = urllib.request.Request(f"https://api.telegram.org/bot{token}/getUpdates")
 with urllib.request.urlopen(req, timeout=30) as r:
