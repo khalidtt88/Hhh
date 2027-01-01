@@ -2,6 +2,7 @@ import os
 import json
 import urllib.request
 import urllib.error
+import urllib.parse
 
 def get_candles():
     headers = {"User-Agent": "Mozilla/5.0"}
@@ -32,29 +33,20 @@ prompt = (
     "Reply briefly: trend, BUY or SELL or WAIT, and why."
 )
 
-# Ask Google which models this key can use
 req = urllib.request.Request(
     "https://generativelanguage.googleapis.com/v1beta/models",
     headers={"x-goog-api-key": api_key},
 )
-try:
-    with urllib.request.urlopen(req, timeout=30) as r:
-        models_data = json.loads(r.read().decode())
-except urllib.error.HTTPError as e:
-    print("List models failed:", e.code)
-    print(e.read().decode())
-    raise SystemExit(1)
+with urllib.request.urlopen(req, timeout=30) as r:
+    models_data = json.loads(r.read().decode())
 
 models = []
 for m in models_data.get("models", []):
-    methods = m.get("supportedGenerationMethods", [])
-    if "generateContent" in methods:
+    if "generateContent" in m.get("supportedGenerationMethods", []):
         models.append(m["name"])
-print("Available models:", models)
-
-# Try flash models first, then the rest
 models.sort(key=lambda name: 0 if "flash" in name else 1)
 
+answer = None
 for model in models:
     url = f"https://generativelanguage.googleapis.com/v1beta/{model}:generateContent"
     body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode()
@@ -67,9 +59,31 @@ for model in models:
         with urllib.request.urlopen(req, timeout=60) as r:
             data = json.loads(r.read().decode())
         print("Model used:", model)
-        print(data["candidates"][0]["content"]["parts"][0]["text"])
+        answer = data["candidates"][0]["content"]["parts"][0]["text"]
         break
     except urllib.error.HTTPError as e:
-        print(model, "failed:", e.code, e.read().decode()[:300])
+        print(model, "failed:", e.code)
+
+print(answer)
+
+# Send to Telegram
+token = os.environ["TELEGRAM_TOKEN"]
+req = urllib.request.Request(f"https://api.telegram.org/bot{token}/getUpdates")
+with urllib.request.urlopen(req, timeout=30) as r:
+    updates = json.loads(r.read().decode())
+
+chat_id = None
+for u in updates.get("result", []):
+    if "message" in u:
+        chat_id = u["message"]["chat"]["id"]
+
+if chat_id is None:
+    print("No Telegram chat found. Send a message to the bot first.")
 else:
-    print("No model worked")
+    text = f"Gold last close: {closes[-1]}\n\n{answer}"
+    data = urllib.parse.urlencode({"chat_id": chat_id, "text": text}).encode()
+    req = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/sendMessage", data=data
+    )
+    with urllib.request.urlopen(req, timeout=30) as r:
+        print("Telegram:", r.read().decode()[:200])
