@@ -16,4 +16,5 @@ jobs:
       - name: Run bot
         env:
           GEMINI_API_KEY: ${{ secrets.HHH }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
         run: python bot.py
